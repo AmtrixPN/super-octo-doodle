@@ -3,15 +3,14 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<meta name="theme-color" content="#f4f1ea" />
-<title>Cube Miner</title>
+<meta name="theme-color" content="#0b0d17" />
+<title>Asteroid Miner</title>
 <style>
   :root {
-    --bg: #f4f1ea;
-    --ink: #1f1d1a;
-    --muted: #8a857c;
-    --track: #e3ddd2;
-    --accent: #6aa84f;
+    --bg: #0b0d17;
+    --ink: #f2f0ea;
+    --muted: #8b8fa3;
+    --track: #23263a;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -33,7 +32,7 @@
     width: 180px; height: 6px; margin: 14px auto 0;
     background: var(--track); border-radius: 99px; overflow: hidden;
   }
-  .fill { height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .15s ease-out, background .3s; }
+  .fill { height: 100%; width: 0; border-radius: 99px; transition: width .15s ease-out, background .3s; }
 
   .footer {
     position: fixed; left: 0; right: 0;
@@ -46,9 +45,9 @@
   .toast {
     position: fixed; left: 50%; top: 50%;
     transform: translate(-50%, -50%) scale(.9);
-    background: var(--ink); color: var(--bg);
+    background: rgba(242, 240, 234, .95); color: var(--bg);
     padding: 12px 20px; border-radius: 14px;
-    font-weight: 600; font-size: 16px;
+    font-weight: 600; font-size: 16px; white-space: nowrap;
     opacity: 0; pointer-events: none;
     transition: opacity .25s, transform .25s;
   }
@@ -57,8 +56,8 @@
 </head>
 <body>
   <div class="hud">
-    <div class="depth" id="depth">Layer 1 of 4</div>
-    <div class="layer" id="layer">Grass</div>
+    <div class="depth" id="depth">Layer 1</div>
+    <div class="layer" id="layer">Dust</div>
     <div class="bar"><div class="fill" id="fill"></div></div>
   </div>
 
@@ -76,105 +75,157 @@
 import * as THREE from 'three';
 
 // ---------- Config ----------
-const SIZE = 7;            // cube is SIZE x SIZE x SIZE blocks
-const SHELLS = Math.ceil(SIZE / 2);   // layers wrap the cube like an onion
-const BLOCK = 1;
-const GAP = 0.06;
+const RADIUS = 4.2;        // rough asteroid radius in blocks (bigger = more taps)
+const LUMPINESS = 0.16;    // 0 = round ball, higher = more irregular rock
+const GAP = 0.05;
 
-// One entry per layer, outside to core (needs SHELLS entries)
+// Layers from the outside in. The deepest blocks of every asteroid are always the CORE.
 const LAYERS = [
-  { name: 'Grass',   color: 0x6aa84f, ui: '#6aa84f' },
-  { name: 'Stone',   color: 0x8e8e8e, ui: '#7a7a7a' },
-  { name: 'Gold',    color: 0xe8b923, ui: '#c99a12' },
-  { name: 'Diamond', color: 0x4fd1d9, ui: '#2bb3bb' },
+  { name: 'Dust',  color: 0x9a8f80, ui: '#b3a896' },
+  { name: 'Rock',  color: 0x6b6762, ui: '#9a958e' },
+  { name: 'Iron',  color: 0xa0522d, ui: '#d0794c' },
+  { name: 'Ice',   color: 0xa9d8f0, ui: '#a9d8f0' },
 ];
+const CORE = { name: 'Crystal Core', color: 0xb36bff, ui: '#c48bff' };
 
 // ---------- Scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.setClearColor(0xf4f1ea);
+renderer.setClearColor(0x0b0d17);
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 100);
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 400);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d0c0, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-sun.position.set(5, 10, 7);
+scene.add(new THREE.HemisphereLight(0xc8d4ff, 0x4a4560, 1.4));
+const sun = new THREE.DirectionalLight(0xfff1dd, 2.4);
+sun.position.set(6, 8, 5);
 scene.add(sun);
 
-// Soft shadow disc under the cube
-const shadow = new THREE.Mesh(
-  new THREE.CircleGeometry(SIZE * 0.75, 64),
-  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.07 })
-);
-shadow.rotation.x = -Math.PI / 2;
-scene.add(shadow);
+// Starfield
+{
+  const n = 900, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(120 + Math.random() * 120);
+    pos.set([v.x, v.y, v.z], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.7, sizeAttenuation: true, transparent: true, opacity: 0.8 })));
+}
 
-const cube = new THREE.Group();
-scene.add(cube);
-
-const geo = new THREE.BoxGeometry(BLOCK - GAP, BLOCK - GAP, BLOCK - GAP);
-const mats = LAYERS.map(l => new THREE.MeshStandardMaterial({ color: l.color, roughness: 0.75 }));
+const rock = new THREE.Group();   // the asteroid
+scene.add(rock);
+const geo = new THREE.BoxGeometry(1 - GAP, 1 - GAP, 1 - GAP);
 
 // ---------- State ----------
-let layers = [];      // layers[i] = array of meshes still present in layer i
-let current = 0;      // index of the layer being mined
+let layers = [];      // layers[i] = meshes still present in layer i
+let info = [];        // info[i] = { name, color, ui, total, radius }
+let current = 0;
 let mined = 0;
-let busy = false;     // brief lock while a new cube is built
-const flying = [];    // animated pieces
-let zoom = 1, targetZoom = 1;   // camera zooms in as the cube shrinks
+let busy = false;
+const flying = [];
+let zoom = 1, targetZoom = 1;
 
-const offset = (SIZE - 1) / 2;
-// Which shell a block belongs to: how far it is from the nearest outside face
-const shellOf = (x, y, z) => Math.min(x, y, z, SIZE - 1 - x, SIZE - 1 - y, SIZE - 1 - z);
-// Width (in blocks) of shell i
-const shellSize = (i) => SIZE - 2 * i;
+// Build a lumpy asteroid out of blocks, then sort blocks into onion layers by depth.
+function buildAsteroid() {
+  rock.clear();
 
-function buildCube() {
-  cube.clear();
-  layers = Array.from({ length: SHELLS }, () => []);
-  for (let x = 0; x < SIZE; x++) {
-    for (let y = 0; y < SIZE; y++) {
-      for (let z = 0; z < SIZE; z++) {
-        const i = shellOf(x, y, z);
-        const m = new THREE.Mesh(geo, mats[Math.min(i, mats.length - 1)]);
-        m.position.set(x - offset, y - offset, z - offset);
-        cube.add(m);
-        layers[i].push(m);
-      }
+  // Random lumps: a few directions that bulge out or dent in
+  const lumps = Array.from({ length: 7 }, () => ({
+    dir: new THREE.Vector3().randomDirection(),
+    amt: (Math.random() * 2 - 1) * LUMPINESS,
+  }));
+  const stretch = new THREE.Vector3(1 + Math.random() * 0.25, 0.8 + Math.random() * 0.15, 1);
+  const surface = (d) => RADIUS * (1 + lumps.reduce((s, l) => s + l.amt * d.dot(l.dir), 0));
+
+  const N = Math.ceil(RADIUS * 1.6) + 2;          // grid half-width
+  const W = 2 * N + 1;
+  const idx = (x, y, z) => ((x + N) * W + (y + N)) * W + (z + N);
+  const filled = new Uint8Array(W * W * W);
+  const p = new THREE.Vector3();
+  for (let x = -N; x <= N; x++) for (let y = -N; y <= N; y++) for (let z = -N; z <= N; z++) {
+    if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) === N) continue;   // keep grid border empty
+    p.set(x / stretch.x, y / stretch.y, z / stretch.z);
+    const len = p.length();
+    if (len === 0 || len <= surface(p.clone().normalize())) filled[idx(x, y, z)] = 1;
+  }
+
+  // Depth = how many blocks you must dig through to reach this one (BFS from empty space)
+  const depth = new Int16Array(W * W * W).fill(-1);
+  const seen = new Uint8Array(W * W * W);
+  const q = [];
+  for (let x = -N; x <= N; x++) for (let y = -N; y <= N; y++) for (let z = -N; z <= N; z++)
+    if (!filled[idx(x, y, z)]) { seen[idx(x, y, z)] = 1; q.push([x, y, z, -1]); }
+  const dirs = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  for (let h = 0; h < q.length; h++) {
+    const [x, y, z, d] = q[h];
+    for (const [dx, dy, dz] of dirs) {
+      const nx = x + dx, ny = y + dy, nz = z + dz;
+      if (Math.max(Math.abs(nx), Math.abs(ny), Math.abs(nz)) > N) continue;
+      const k = idx(nx, ny, nz);
+      if (seen[k]) continue;
+      seen[k] = 1; depth[k] = d + 1; q.push([nx, ny, nz, d + 1]);
     }
   }
+
+  // Group blocks by depth
+  let maxDepth = 0;
+  const cells = [];
+  for (let x = -N; x <= N; x++) for (let y = -N; y <= N; y++) for (let z = -N; z <= N; z++) {
+    const k = idx(x, y, z);
+    if (!filled[k]) continue;
+    cells.push([x, y, z, depth[k]]);
+    maxDepth = Math.max(maxDepth, depth[k]);
+  }
+
+  layers = Array.from({ length: maxDepth + 1 }, () => []);
+  info = layers.map((_, i) => {
+    const base = i === maxDepth ? CORE : LAYERS[Math.min(i, LAYERS.length - 1)];
+    return { ...base, total: 0, radius: 0 };
+  });
+
+  const tint = new THREE.Color();
+  for (const [x, y, z, d] of cells) {
+    const isCore = d === maxDepth;
+    // Slight per-block color variation for a rocky look
+    tint.setHex(info[d].color).offsetHSL(0, (Math.random() - .5) * 0.06, (Math.random() - .5) * 0.07);
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      color: tint.clone(),
+      roughness: isCore ? 0.25 : 0.9,
+      metalness: isCore ? 0.2 : 0,
+      emissive: isCore ? new THREE.Color(CORE.color).multiplyScalar(0.25) : new THREE.Color(0),
+    }));
+    m.position.set(x, y, z);
+    m.userData.layer = d;
+    rock.add(m);
+    layers[d].push(m);
+    info[d].total++;
+    info[d].radius = Math.max(info[d].radius, Math.hypot(x, y, z) + 0.9);
+  }
+
   current = 0;
-  shadow.position.y = -offset - 0.55;
-  setShellTargets();
+  rock.rotation.set(Math.random() * 6, Math.random() * 6, 0);
+  setZoomTarget();
   updateHud();
 }
 
-// Lower the cube so the current shell rests on the floor, and zoom the camera to fit it
-function setShellTargets() {
-  targetDrop = -current;
-  targetZoom = Math.max(shellSize(current), 2.5) / SIZE;
+function setZoomTarget() {
+  targetZoom = Math.max(info[current].radius, 2.2) / info[0].radius;
 }
-let drop = 0, targetDrop = 0;
 
 // ---------- HUD ----------
 const $ = (id) => document.getElementById(id);
-// Blocks in each shell, e.g. 7x7x7 -> 218, 98, 26, 1
-const layerTotals = Array.from({ length: SHELLS }, (_, i) => {
-  const s = shellSize(i), inner = Math.max(s - 2, 0);
-  return s ** 3 - inner ** 3;
-});
 function updateHud() {
-  const l = LAYERS[Math.min(current, LAYERS.length - 1)];
-  const total = layerTotals[current];
-  const left = layers[current]?.length ?? 0;
-  $('depth').textContent = current === SHELLS - 1 ? 'The core' : `Layer ${current + 1} of ${SHELLS}`;
+  const l = info[current];
+  const isCore = current === info.length - 1;
+  const left = layers[current].length;
+  $('depth').textContent = isCore ? 'The core' : `Layer ${current + 1} of ${info.length}`;
   $('layer').textContent = l.name;
   $('layer').style.color = l.ui;
   $('fill').style.background = l.ui;
-  $('fill').style.width = `${((total - left) / total) * 100}%`;
+  $('fill').style.width = `${((l.total - left) / l.total) * 100}%`;
   $('count').textContent = `${mined} block${mined === 1 ? '' : 's'} mined`;
 }
 
@@ -184,7 +235,7 @@ function toast(text) {
   t.textContent = text;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 1100);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1200);
 }
 
 // ---------- Mining ----------
@@ -194,58 +245,55 @@ const ptr = new THREE.Vector2();
 function mine(e) {
   if (busy) return;
   const row = layers[current];
-  if (!row || !row.length) return;
+  if (!row.length) return;
 
-  // If the tap lands on a block in the current layer, mine that one; otherwise pick one at random.
+  // Mine the tapped block if it's in the current layer; otherwise a random one from that layer.
   ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ptr, camera);
-  const hit = ray.intersectObjects(row, false)[0];
-  const idx = hit ? row.indexOf(hit.object) : Math.floor(Math.random() * row.length);
-  const block = row.splice(idx, 1)[0];
+  const hit = ray.intersectObjects(rock.children, false)[0];
+  const tapped = hit && hit.object.userData.layer === current ? row.indexOf(hit.object) : -1;
+  const block = row.splice(tapped >= 0 ? tapped : Math.floor(Math.random() * row.length), 1)[0];
 
-  // Detach from cube so it can fly off in world space
+  // Detach into world space and drift away from the asteroid
   block.getWorldPosition(block.position);
-  cube.remove(block);
-  block.material = block.material.clone();
+  block.getWorldQuaternion(block.quaternion);
+  rock.remove(block);
   block.material.transparent = true;
   scene.add(block);
-  flying.push({ mesh: block, t: 0, vx: (Math.random() - .5) * 2, vz: (Math.random() - .5) * 2, spin: (Math.random() - .5) * 8 });
+  const out = block.position.clone().normalize();
+  flying.push({ mesh: block, t: 0, v: out.multiplyScalar(3), spin: (Math.random() - .5) * 8 });
 
-  spawnChips(block.position, block.material.color.getHex());
+  spawnChips(block.position, block.material.color);
   mined++;
   $('hint').style.opacity = 0;
   if (navigator.vibrate) navigator.vibrate(8);
-
-  // Squash the cube a bit for feedback
-  cube.scale.setScalar(0.97);
+  rock.scale.setScalar(0.97);
 
   if (!row.length) {
-    if (current < SHELLS - 1) {
+    if (current < info.length - 1) {
       current++;
-      setShellTargets();
-      toast(`${LAYERS[Math.min(current, LAYERS.length - 1)].name} reached!`);
+      setZoomTarget();
+      toast(current === info.length - 1 ? `${CORE.name} exposed!` : `${info[current].name} reached!`);
       if (navigator.vibrate) navigator.vibrate([15, 40, 15]);
     } else {
-      toast('Cube cleared! ⛏️');
+      toast('Asteroid cleared! ☄️');
       busy = true;
-      setTimeout(() => { buildCube(); busy = false; }, 1300);
+      setTimeout(() => { buildAsteroid(); zoom = 0.3; busy = false; }, 1400);
     }
   }
   updateHud();
 }
 
-const chipGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+const chipGeo = new THREE.BoxGeometry(0.15, 0.15, 0.15);
 function spawnChips(pos, color) {
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.8, transparent: true });
   for (let i = 0; i < 6; i++) {
-    const c = new THREE.Mesh(chipGeo, mat.clone());
+    const c = new THREE.Mesh(chipGeo, new THREE.MeshStandardMaterial({ color, roughness: 0.9, transparent: true }));
     c.position.copy(pos);
     scene.add(c);
-    flying.push({
-      mesh: c, t: 0, chip: true,
-      vx: (Math.random() - .5) * 5, vy: 3 + Math.random() * 3, vz: (Math.random() - .5) * 5,
-      spin: (Math.random() - .5) * 12,
-    });
+    // No gravity in space: chips just drift outward
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(2 + Math.random() * 3)
+      .add(pos.clone().normalize().multiplyScalar(2));
+    flying.push({ mesh: c, t: 0, chip: true, v, spin: (Math.random() - .5) * 12 });
   }
 }
 
@@ -254,10 +302,6 @@ renderer.domElement.addEventListener('pointerdown', mine);
 // ---------- Loop ----------
 function resize() {
   camera.aspect = innerWidth / innerHeight;
-  // Pull the camera back on narrow (portrait) screens so the cube fits
-  const base = SIZE * 3;
-  const dist = camera.aspect < 1 ? base / Math.max(camera.aspect, 0.45) * 0.88 : base;
-  camera.userData.dist = dist;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 }
@@ -265,45 +309,34 @@ addEventListener('resize', resize);
 resize();
 
 const clock = new THREE.Clock();
+const ONE = new THREE.Vector3(1, 1, 1);
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
 
-  // Slow idle rotation
-  cube.rotation.y += dt * 0.25;
-  cube.scale.lerp(new THREE.Vector3(1, 1, 1), 1 - Math.pow(0.0001, dt));
+  // Slow tumble
+  rock.rotation.y += dt * 0.22;
+  rock.rotation.x += dt * 0.07;
+  rock.scale.lerp(ONE, 1 - Math.pow(0.0001, dt));
 
-  // Settle the shrinking cube onto the floor and zoom in on it
-  const ease = 1 - Math.pow(0.02, dt);
-  drop += (targetDrop - drop) * ease;
-  zoom += (targetZoom - zoom) * ease;
-  cube.position.y = drop;
-  shadow.scale.setScalar(zoom);
-  const d = camera.userData.dist * zoom;
-  const cy = drop - 0.08 * SIZE * zoom;
-  camera.position.set(d * 0.62, cy + d * 0.62, d * 0.62);
-  camera.lookAt(0, cy, 0);
+  // Zoom in as layers come off; pull back on narrow (portrait) screens so it fits
+  zoom += (targetZoom - zoom) * (1 - Math.pow(0.02, dt));
+  const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(camera.aspect, 1);
+  const d = (info[0].radius * zoom * 1.08) / halfFov;
+  camera.position.set(0, d * 0.25, d);
+  camera.lookAt(0, 0, 0);
 
   // Animate mined pieces
   for (let i = flying.length - 1; i >= 0; i--) {
-    const f = flying[i];
+    const f = flying[i], m = f.mesh;
     f.t += dt;
-    const m = f.mesh;
-    if (f.chip) {
-      f.vy -= 14 * dt;
-      m.position.x += f.vx * dt;
-      m.position.y += f.vy * dt;
-      m.position.z += f.vz * dt;
-      m.material.opacity = Math.max(0, 1 - f.t / 0.7);
-    } else {
-      m.position.x += f.vx * dt;
-      m.position.y += 4 * dt;
-      m.position.z += f.vz * dt;
-      m.scale.setScalar(Math.max(0.01, 1 - f.t * 2.2));
-      m.material.opacity = Math.max(0, 1 - f.t * 2.2);
-    }
+    m.position.addScaledVector(f.v, dt);
     m.rotation.x += f.spin * dt;
     m.rotation.y += f.spin * dt;
-    if (f.t > (f.chip ? 0.7 : 0.45)) {
+    const life = f.chip ? 0.8 : 0.5;
+    const k = Math.max(0, 1 - f.t / life);
+    m.material.opacity = k;
+    if (!f.chip) m.scale.setScalar(Math.max(0.01, k));
+    if (f.t > life) {
       scene.remove(m);
       m.material.dispose();
       flying.splice(i, 1);
@@ -314,8 +347,8 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-buildCube();
-drop = targetDrop; zoom = targetZoom;
+buildAsteroid();
+zoom = targetZoom;
 frame();
 </script>
 </body>
