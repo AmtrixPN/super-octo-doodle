@@ -11,10 +11,13 @@
 <style>
   :root {
     --bg: #0b0d17;
+    --panel: #151829;
+    --line: #262a41;
     --ink: #f4f2ec;
     --muted: #8b8fa3;
     --track: #23263a;
     --gold: #ffcf5a;
+    --credit: #6fe3ff;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -25,7 +28,9 @@
     user-select: none; -webkit-user-select: none; touch-action: manipulation;
   }
   canvas { display: block; position: fixed; inset: 0; }
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
 
+  /* ---------- Top HUD ---------- */
   .hud {
     position: fixed; left: 0; right: 0;
     top: calc(env(safe-area-inset-top) + 22px);
@@ -45,6 +50,31 @@
   }
   .fill { height: 100%; width: 0; border-radius: 99px; transition: width .15s ease-out, background .3s; }
 
+  /* Credits (top-left) and shop button (top-right) */
+  .credits {
+    position: fixed; left: 16px; top: calc(env(safe-area-inset-top) + 18px);
+    font-size: 16px; font-weight: 700; color: var(--credit);
+    font-variant-numeric: tabular-nums; pointer-events: none;
+  }
+  .credits small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 2px; }
+  .shop-btn {
+    position: fixed; right: 16px; top: calc(env(safe-area-inset-top) + 14px);
+    width: 48px; height: 48px; border-radius: 16px;
+    background: var(--panel); border: 1px solid var(--line);
+    display: grid; place-items: center;
+    transition: transform .1s;
+  }
+  .shop-btn:active { transform: scale(.92); }
+  .shop-btn svg { width: 24px; height: 24px; }
+  .shop-btn .dot {
+    position: absolute; top: -3px; right: -3px;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--gold); border: 2px solid var(--bg);
+    transform: scale(0); transition: transform .2s;
+  }
+  .shop-btn.can-buy .dot { transform: scale(1); }
+
+  /* ---------- Bottom counter ---------- */
   .footer {
     position: fixed; left: 0; right: 0;
     bottom: calc(env(safe-area-inset-bottom) + 28px);
@@ -52,8 +82,7 @@
   }
   .count {
     font-size: 48px; font-weight: 800; line-height: 1;
-    font-variant-numeric: tabular-nums;
-    display: inline-block;
+    font-variant-numeric: tabular-nums; display: inline-block;
   }
   .count.pop { animation: pop .18s ease-out; }
   @keyframes pop { 40% { transform: scale(1.08); } }
@@ -70,6 +99,56 @@
     transition: opacity .25s, transform .25s;
   }
   .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  /* ---------- Shop sheet ---------- */
+  .scrim {
+    position: fixed; inset: 0; background: rgba(5, 6, 12, .55);
+    opacity: 0; pointer-events: none; transition: opacity .25s;
+  }
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    max-height: 78vh; display: flex; flex-direction: column;
+    background: var(--panel); border-top: 1px solid var(--line);
+    border-radius: 22px 22px 0 0;
+    padding: 10px 16px calc(env(safe-area-inset-bottom) + 16px);
+    transform: translateY(105%); transition: transform .3s cubic-bezier(.2, .8, .2, 1);
+  }
+  .shop-open .scrim { opacity: 1; pointer-events: auto; }
+  .shop-open .sheet { transform: none; }
+  .grab { width: 40px; height: 5px; border-radius: 99px; background: var(--line); margin: 0 auto 12px; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; }
+  .sheet-head h2 { margin: 0; font-size: 24px; font-weight: 800; }
+  .close { width: 36px; height: 36px; border-radius: 12px; background: var(--track); font-size: 20px; line-height: 36px; }
+  .rates {
+    display: flex; gap: 8px; margin: 12px 0 10px;
+  }
+  .rate {
+    flex: 1; background: var(--bg); border-radius: 12px; padding: 8px 10px;
+    font-size: 12px; color: var(--muted);
+  }
+  .rate b { display: block; font-size: 17px; color: var(--ink); font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .rate b.c { color: var(--credit); }
+  .items { overflow-y: auto; margin: 0 -4px; padding: 0 4px; -webkit-overflow-scrolling: touch; }
+  .item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 0; border-bottom: 1px solid var(--line);
+  }
+  .item:last-child { border-bottom: 0; }
+  .icon {
+    width: 46px; height: 46px; flex: none; border-radius: 14px;
+    display: grid; place-items: center; font-size: 24px; background: var(--bg);
+  }
+  .item-text { flex: 1; min-width: 0; }
+  .item-name { font-size: 16px; font-weight: 700; }
+  .item-name .owned { color: var(--muted); font-weight: 500; font-size: 14px; margin-left: 4px; }
+  .item-desc { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .buy {
+    flex: none; min-width: 84px; padding: 10px 12px; border-radius: 12px;
+    background: var(--credit); color: var(--bg); font-weight: 800; font-size: 15px;
+    font-variant-numeric: tabular-nums; transition: transform .1s, opacity .2s;
+  }
+  .buy:active { transform: scale(.94); }
+  .buy:disabled { background: var(--track); color: var(--muted); }
 </style>
 </head>
 <body>
@@ -80,6 +159,18 @@
     <div class="bar"><div class="fill" id="fill"></div></div>
   </div>
 
+  <div class="credits" id="credits">◆ 0<small>credits</small></div>
+
+  <button class="shop-btn" id="shopBtn" aria-label="Open shop">
+    <!-- shopping cart icon -->
+    <svg viewBox="0 0 24 24" fill="none" stroke="#f4f2ec" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="9" cy="20" r="1.4" />
+      <circle cx="18" cy="20" r="1.4" />
+      <path d="M2.5 3h3l2.4 11.2a1.6 1.6 0 0 0 1.6 1.3h8.3a1.6 1.6 0 0 0 1.6-1.2L21 7H6.4" />
+    </svg>
+    <span class="dot"></span>
+  </button>
+
   <div class="footer">
     <div class="count" id="count">0</div>
     <div class="count-label">blocks mined</div>
@@ -87,6 +178,21 @@
   </div>
 
   <div class="toast" id="toast"></div>
+
+  <div class="scrim" id="scrim"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-label="Shop">
+    <div class="grab"></div>
+    <div class="sheet-head">
+      <h2>Shop</h2>
+      <button class="close" id="closeShop" aria-label="Close shop">×</button>
+    </div>
+    <div class="rates">
+      <div class="rate">Credits<b class="c" id="rCredits">◆ 0</b></div>
+      <div class="rate">Per tap<b id="rTap">1</b></div>
+      <div class="rate">Per second<b id="rSec">0</b></div>
+    </div>
+    <div class="items" id="items"></div>
+  </div>
 
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
@@ -101,38 +207,52 @@ const LUMPINESS = 0.16;     // 0 = round ball, higher = more irregular rock
 const GAP = 0.05;
 const radiusFor = (stage) => START_RADIUS + GROWTH * (stage - 1);
 
-// Materials from the outside in. Every asteroid uses this whole list, spread across its layers,
-// so bigger asteroids just have thicker bands. The deepest blocks are always the core.
+// Materials from the outside in. `value` = credits earned per block.
 const MATERIALS = [
-  { name: 'Dust',     color: 0x9a8f80, ui: '#c2b6a3' },
-  { name: 'Rock',     color: 0x6b6762, ui: '#a39e97' },
-  { name: 'Iron',     color: 0xa0522d, ui: '#e08a5c' },
-  { name: 'Ice',      color: 0xa9d8f0, ui: '#a9d8f0' },
-  { name: 'Copper',   color: 0xc87533, ui: '#f0a060' },
-  { name: 'Gold',     color: 0xe8b923, ui: '#ffcf5a' },
-  { name: 'Emerald',  color: 0x2fbf71, ui: '#4fe08f' },
-  { name: 'Obsidian', color: 0x2a2238, ui: '#9c86c9' },
+  { name: 'Dust',     color: 0x9a8f80, ui: '#c2b6a3', value: 1 },
+  { name: 'Rock',     color: 0x6b6762, ui: '#a39e97', value: 2 },
+  { name: 'Iron',     color: 0xa0522d, ui: '#e08a5c', value: 3 },
+  { name: 'Ice',      color: 0xa9d8f0, ui: '#a9d8f0', value: 4 },
+  { name: 'Copper',   color: 0xc87533, ui: '#f0a060', value: 6 },
+  { name: 'Gold',     color: 0xe8b923, ui: '#ffcf5a', value: 10 },
+  { name: 'Emerald',  color: 0x2fbf71, ui: '#4fe08f', value: 15 },
+  { name: 'Obsidian', color: 0x2a2238, ui: '#9c86c9', value: 25 },
 ];
-const CORE = { name: 'Crystal Core', color: 0xb36bff, ui: '#c48bff' };
+const CORE = { name: 'Crystal Core', color: 0xb36bff, ui: '#c48bff', value: 50 };
 
-// ---------- Saved progress (stage + all-time blocks) ----------
+// Shop items. Price goes up by `scale` every time you buy one (like Cookie Clicker).
+const SHOP = [
+  { id: 'pickaxe', icon: '⛏️', name: 'Better Pickaxe', desc: '+1 block per tap',        base: 15,   scale: 1.15 },
+  { id: 'drone',   icon: '🛸', name: 'Mining Drone',   desc: '+0.5 blocks per second',  base: 50,   scale: 1.15 },
+  { id: 'scanner', icon: '📡', name: 'Ore Scanner',    desc: '+25% credits per block',  base: 250,  scale: 1.5  },
+  { id: 'laser',   icon: '⚡', name: 'Laser Drill',    desc: '+4 blocks per second',    base: 600,  scale: 1.15 },
+  { id: 'ship',    icon: '🚀', name: 'Mining Ship',    desc: '+25 blocks per second',   base: 6000, scale: 1.15 },
+];
+const perTap = () => 1 + save.owned.pickaxe;
+const perSec = () => save.owned.drone * 0.5 + save.owned.laser * 4 + save.owned.ship * 25;
+const creditMult = () => 1 + save.owned.scanner * 0.25;
+const priceOf = (item) => Math.ceil(item.base * Math.pow(item.scale, save.owned[item.id]));
+
+// ---------- Saved progress ----------
 const SAVE_KEY = 'asteroid-miner-v1';
-let save = { stage: 1, total: 0 };
+let save = { stage: 1, total: 0, credits: 0, owned: {} };
 try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch {}
+for (const it of SHOP) save.owned[it.id] ??= 0;
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} }
 
 // 999 -> "999", 12345 -> "12.3k", 4560000 -> "4.56M"
 function compact(n) {
-  const units = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'k']];
+  n = Math.floor(n);
+  const units = [[1e15, 'Q'], [1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'k']];
   for (const [v, s] of units) {
     if (n >= v) {
       const x = n / v;
-      const str = x >= 100 ? Math.floor(x).toString() : (Math.floor(x * 10) / 10).toString();
-      return str + s;
+      return (x >= 100 ? Math.floor(x) : Math.floor(x * 10) / 10) + s;
     }
   }
   return String(n);
 }
+const rateText = (n) => (n < 100 && n % 1 ? n.toFixed(1) : compact(n));
 
 // ---------- Scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -158,8 +278,7 @@ scene.add(sun);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: true, transparent: true, opacity: 0.8 }));
-  camera.add(stars);
+  camera.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, transparent: true, opacity: 0.8 })));
   scene.add(camera);
 }
 
@@ -168,12 +287,13 @@ scene.add(rock);
 const geo = new THREE.BoxGeometry(1 - GAP, 1 - GAP, 1 - GAP);
 
 // ---------- State ----------
-// layers[i] = { name, color, ui, cells: [[x,y,z,THREE.Color], ...], total, radius, mesh }
+// layers[i] = { name, color, ui, value, cells: [[x,y,z,THREE.Color], ...], total, radius, mesh }
 let layers = [];
 let current = 0;
 let busy = false;
 const flying = [];
 let zoom = 1, targetZoom = 1;
+let autoBank = 0;     // fractional blocks waiting to be auto-mined
 
 // Build a lumpy asteroid out of blocks, then sort blocks into onion layers by depth.
 function buildAsteroid(stage) {
@@ -202,7 +322,7 @@ function buildAsteroid(stage) {
   // Depth = how many blocks you must dig through to reach this one (BFS from empty space)
   const depth = new Int16Array(W * W * W).fill(-1);
   const seen = new Uint8Array(W * W * W);
-  const q = new Int32Array(W * W * W);          // queue of grid indices
+  const q = new Int32Array(W * W * W);
   let head = 0, tail = 0;
   for (let k = 0; k < filled.length; k++) if (!filled[k]) { seen[k] = 1; q[tail++] = k; }
   const steps = [W * W, -W * W, W, -W, 1, -1];
@@ -215,7 +335,6 @@ function buildAsteroid(stage) {
     }
   }
 
-  // Group blocks by depth
   let maxDepth = 0;
   const cells = [];
   for (let x = -N + 1; x < N; x++) for (let y = -N + 1; y < N; y++) for (let z = -N + 1; z < N; z++) {
@@ -231,7 +350,6 @@ function buildAsteroid(stage) {
   });
   for (const [x, y, z, dp] of cells) {
     const l = layers[dp];
-    // Slight per-block color variation for a rocky look
     const c = new THREE.Color(l.color).offsetHSL(0, (Math.random() - .5) * 0.06, (Math.random() - .5) * 0.07);
     l.cells.push([x, y, z, c]);
     l.total++;
@@ -245,8 +363,7 @@ function buildAsteroid(stage) {
   updateHud();
 }
 
-// Only the layer being mined and the one right under it can ever be seen,
-// so only those two get drawn. That keeps huge asteroids fast on phones.
+// Only the layer being mined and the one right under it can be seen, so only those get drawn.
 const tmpM = new THREE.Matrix4();
 function makeLayerMesh(l, i) {
   const isCore = i === layers.length - 1;
@@ -260,7 +377,6 @@ function makeLayerMesh(l, i) {
     mesh.setMatrixAt(n, tmpM.makeTranslation(x, y, z));
     mesh.setColorAt(n, c);
   });
-  mesh.userData.layer = i;
   mesh.computeBoundingSphere();
   l.mesh = mesh;
   rock.add(mesh);
@@ -277,7 +393,6 @@ function showVisibleLayers() {
     if (!layers[i].mesh) makeLayerMesh(layers[i], i);
   }
 }
-
 function setZoomTarget() {
   targetZoom = Math.max(layers[current].radius, 2.2) / layers[0].radius;
 }
@@ -295,6 +410,8 @@ function updateHud() {
   $('fill').style.width = `${((l.total - l.cells.length) / l.total) * 100}%`;
   $('count').textContent = compact(save.total);
   $('hint').style.opacity = save.total ? 0 : 1;
+  $('credits').firstChild.textContent = `◆ ${compact(save.credits)}`;
+  updateShop();
 }
 
 let toastTimer;
@@ -307,22 +424,16 @@ function toast(text, ms = 1200) {
 }
 
 // ---------- Mining ----------
-const ray = new THREE.Raycaster();
-const ptr = new THREE.Vector2();
 const tmpC = new THREE.Color();
 
-function mine(e) {
-  if (busy) return;
+// Mine one block from the current layer. `n` = which block (or random), `fx` = show effects.
+// Returns false if nothing could be mined (between stages).
+function mineOne(n, fx) {
+  if (busy) return false;
   const l = layers[current];
-  if (!l.cells.length) return;
+  if (n == null || n < 0 || n >= l.cells.length) n = Math.floor(Math.random() * l.cells.length);
 
-  // Mine the tapped block if it's in the current layer; otherwise a random one from that layer.
-  ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-  ray.setFromCamera(ptr, camera);
-  const hit = ray.intersectObjects(rock.children, false)[0];
-  const n = hit && hit.object === l.mesh ? hit.instanceId : Math.floor(Math.random() * l.cells.length);
-
-  // Remove instance n by moving the last block into its slot
+  // Remove block n by moving the last block into its slot
   const [x, y, z, color] = l.cells[n];
   const last = l.cells.length - 1;
   if (n !== last) {
@@ -336,20 +447,18 @@ function mine(e) {
   l.mesh.instanceMatrix.needsUpdate = true;
   l.mesh.instanceColor.needsUpdate = true;
 
-  // A separate block flies off into space
-  const piece = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.9, transparent: true }));
-  piece.position.set(x, y, z).applyMatrix4(rock.matrixWorld);
-  piece.quaternion.copy(rock.quaternion);
-  scene.add(piece);
-  const out = piece.position.clone().normalize();
-  flying.push({ mesh: piece, t: 0, v: out.multiplyScalar(3 + layers[0].radius * 0.3), spin: (Math.random() - .5) * 8 });
-  spawnChips(piece.position, color);
-
   save.total++;
-  if (navigator.vibrate) navigator.vibrate(8);
-  rock.scale.setScalar(0.97);
-  const cnt = $('count');
-  cnt.classList.remove('pop'); void cnt.offsetWidth; cnt.classList.add('pop');
+  save.credits += l.value * creditMult();
+
+  if (fx && flying.length < 80) {
+    const piece = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.9, transparent: true }));
+    piece.position.set(x, y, z).applyMatrix4(rock.matrixWorld);
+    piece.quaternion.copy(rock.quaternion);
+    scene.add(piece);
+    const out = piece.position.clone().normalize();
+    flying.push({ mesh: piece, t: 0, v: out.multiplyScalar(3 + layers[0].radius * 0.3), spin: (Math.random() - .5) * 8 });
+    spawnChips(piece.position, color);
+  }
 
   if (!l.cells.length) {
     disposeLayerMesh(l);
@@ -368,6 +477,26 @@ function mine(e) {
       setTimeout(() => { buildAsteroid(save.stage); zoom = 2.2; busy = false; }, 1500);
     }
   }
+  return true;
+}
+
+const ray = new THREE.Raycaster();
+const ptr = new THREE.Vector2();
+function tap(e) {
+  if (busy) return;
+  // First block: the one tapped (if it's in the current layer). Extra pickaxe power mines random ones.
+  ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(rock.children, false)[0];
+  const first = hit && hit.object === layers[current].mesh ? hit.instanceId : null;
+  const power = perTap();
+  for (let i = 0; i < power; i++) {
+    if (!mineOne(i === 0 ? first : null, i < 4)) break;
+  }
+  if (navigator.vibrate) navigator.vibrate(8);
+  rock.scale.setScalar(0.97);
+  const cnt = $('count');
+  cnt.classList.remove('pop'); void cnt.offsetWidth; cnt.classList.add('pop');
   persist();
   updateHud();
 }
@@ -379,14 +508,60 @@ function spawnChips(pos, color) {
     const c = new THREE.Mesh(chipGeo, mat);
     c.position.copy(pos);
     scene.add(c);
-    // No gravity in space: chips just drift outward
     const v = new THREE.Vector3().randomDirection().multiplyScalar(2 + Math.random() * 3)
       .add(pos.clone().normalize().multiplyScalar(2));
     flying.push({ mesh: c, t: 0, chip: true, v, spin: (Math.random() - .5) * 12, shared: i > 0 });
   }
 }
 
-renderer.domElement.addEventListener('pointerdown', mine);
+renderer.domElement.addEventListener('pointerdown', tap);
+
+// ---------- Shop ----------
+const itemsEl = $('items');
+itemsEl.innerHTML = SHOP.map(it => `
+  <div class="item">
+    <div class="icon">${it.icon}</div>
+    <div class="item-text">
+      <div class="item-name">${it.name}<span class="owned" id="own-${it.id}"></span></div>
+      <div class="item-desc">${it.desc}</div>
+    </div>
+    <button class="buy" id="buy-${it.id}" data-id="${it.id}"></button>
+  </div>`).join('');
+
+itemsEl.addEventListener('click', (e) => {
+  const btn = e.target.closest('.buy');
+  if (!btn) return;
+  const it = SHOP.find(s => s.id === btn.dataset.id);
+  const price = priceOf(it);
+  if (save.credits < price) return;
+  save.credits -= price;
+  save.owned[it.id]++;
+  if (navigator.vibrate) navigator.vibrate(12);
+  persist();
+  updateHud();
+});
+
+function updateShop() {
+  let canBuy = false;
+  for (const it of SHOP) {
+    const price = priceOf(it);
+    const ok = save.credits >= price;
+    canBuy ||= ok;
+    const btn = $(`buy-${it.id}`);
+    btn.textContent = `◆ ${compact(price)}`;
+    btn.disabled = !ok;
+    $(`own-${it.id}`).textContent = save.owned[it.id] ? `×${save.owned[it.id]}` : '';
+  }
+  $('shopBtn').classList.toggle('can-buy', canBuy);
+  $('rCredits').textContent = `◆ ${compact(save.credits)}`;
+  $('rTap').textContent = compact(perTap());
+  $('rSec').textContent = rateText(perSec());
+}
+
+const setShop = (open) => document.body.classList.toggle('shop-open', open);
+$('shopBtn').addEventListener('click', () => setShop(true));
+$('closeShop').addEventListener('click', () => setShop(false));
+$('scrim').addEventListener('click', () => setShop(false));
 
 // ---------- Loop ----------
 function resize() {
@@ -399,8 +574,20 @@ resize();
 
 const clock = new THREE.Clock();
 const ONE = new THREE.Vector3(1, 1, 1);
+let hudTimer = 0, saveTimer = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
+
+  // Auto-mining from drones, lasers and ships
+  const rate = perSec();
+  if (rate > 0) {
+    autoBank = Math.min(autoBank + rate * dt, rate * 2 + 1);
+    let fxLeft = 2;   // only animate a couple of pieces per frame
+    while (autoBank >= 1 && mineOne(null, fxLeft-- > 0)) autoBank--;
+    hudTimer += dt; saveTimer += dt;
+    if (hudTimer > 0.1) { hudTimer = 0; updateHud(); }
+    if (saveTimer > 2) { saveTimer = 0; persist(); }
+  }
 
   // Slow tumble
   rock.rotation.y += dt * 0.22;
@@ -436,6 +623,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
+addEventListener('pagehide', persist);
 buildAsteroid(save.stage);
 zoom = targetZoom;
 frame();
