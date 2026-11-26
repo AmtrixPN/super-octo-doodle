@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#f4f1ea" />
+<title>Cube Miner</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --ink: #1f1d1a;
+    --muted: #8a857c;
+    --track: #e3ddd2;
+    --accent: #6aa84f;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+  canvas { display: block; position: fixed; inset: 0; }
+
+  .hud {
+    position: fixed; left: 0; right: 0;
+    top: calc(env(safe-area-inset-top) + 28px);
+    text-align: center; pointer-events: none;
+  }
+  .depth { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .layer { font-size: 34px; font-weight: 700; margin-top: 6px; transition: color .3s; }
+  .bar {
+    width: 180px; height: 6px; margin: 14px auto 0;
+    background: var(--track); border-radius: 99px; overflow: hidden;
+  }
+  .fill { height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .15s ease-out, background .3s; }
+
+  .footer {
+    position: fixed; left: 0; right: 0;
+    bottom: calc(env(safe-area-inset-bottom) + 32px);
+    text-align: center; pointer-events: none;
+  }
+  .count { font-size: 15px; font-weight: 600; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 6px; transition: opacity .4s; }
+
+  .toast {
+    position: fixed; left: 50%; top: 50%;
+    transform: translate(-50%, -50%) scale(.9);
+    background: var(--ink); color: var(--bg);
+    padding: 12px 20px; border-radius: 14px;
+    font-weight: 600; font-size: 16px;
+    opacity: 0; pointer-events: none;
+    transition: opacity .25s, transform .25s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+</style>
+</head>
+<body>
+  <div class="hud">
+    <div class="depth" id="depth">Layer 1 of 5</div>
+    <div class="layer" id="layer">Grass</div>
+    <div class="bar"><div class="fill" id="fill"></div></div>
+  </div>
+
+  <div class="footer">
+    <div class="count" id="count">0 blocks mined</div>
+    <div class="hint" id="hint">Tap anywhere to mine</div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- Config ----------
+const SIZE = 5;            // cube is SIZE x SIZE x SIZE blocks
+const BLOCK = 1;
+const GAP = 0.06;
+
+// One entry per layer, top to bottom
+const LAYERS = [
+  { name: 'Grass',   color: 0x6aa84f, ui: '#6aa84f' },
+  { name: 'Dirt',    color: 0x8b5a2b, ui: '#8b5a2b' },
+  { name: 'Stone',   color: 0x8e8e8e, ui: '#7a7a7a' },
+  { name: 'Gold',    color: 0xe8b923, ui: '#c99a12' },
+  { name: 'Diamond', color: 0x4fd1d9, ui: '#2bb3bb' },
+];
+
+// ---------- Scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0xf4f1ea);
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 100);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d0c0, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(5, 10, 7);
+scene.add(sun);
+
+// Soft shadow disc under the cube
+const shadow = new THREE.Mesh(
+  new THREE.CircleGeometry(SIZE * 0.75, 48),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.07 })
+);
+shadow.rotation.x = -Math.PI / 2;
+scene.add(shadow);
+
+const cube = new THREE.Group();
+scene.add(cube);
+
+const geo = new THREE.BoxGeometry(BLOCK - GAP, BLOCK - GAP, BLOCK - GAP);
+const mats = LAYERS.map(l => new THREE.MeshStandardMaterial({ color: l.color, roughness: 0.75 }));
+
+// ---------- State ----------
+let layers = [];      // layers[i] = array of meshes still present in layer i
+let current = 0;      // index of the layer being mined
+let mined = 0;
+let busy = false;     // brief lock while a new cube is built
+const flying = [];    // animated pieces
+let viewY = 0, targetViewY = 0;
+
+const offset = (SIZE - 1) / 2;
+const topY = (i) => (SIZE - 1 - i) - offset;   // y position of layer i
+
+function buildCube() {
+  cube.clear();
+  layers = [];
+  for (let i = 0; i < SIZE; i++) {
+    const row = [];
+    for (let x = 0; x < SIZE; x++) {
+      for (let z = 0; z < SIZE; z++) {
+        const m = new THREE.Mesh(geo, mats[i]);
+        m.position.set(x - offset, topY(i), z - offset);
+        m.userData.layer = i;
+        cube.add(m);
+        row.push(m);
+      }
+    }
+    layers.push(row);
+  }
+  current = 0;
+  shadow.position.y = -offset - 0.55;
+  targetViewY = topY(0);
+  updateHud();
+}
+
+// ---------- HUD ----------
+const $ = (id) => document.getElementById(id);
+function updateHud() {
+  const l = LAYERS[current];
+  const total = SIZE * SIZE;
+  const left = layers[current]?.length ?? 0;
+  $('depth').textContent = `Layer ${current + 1} of ${SIZE}`;
+  $('layer').textContent = l.name;
+  $('layer').style.color = l.ui;
+  $('fill').style.background = l.ui;
+  $('fill').style.width = `${((total - left) / total) * 100}%`;
+  $('count').textContent = `${mined} block${mined === 1 ? '' : 's'} mined`;
+}
+
+let toastTimer;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1100);
+}
+
+// ---------- Mining ----------
+const ray = new THREE.Raycaster();
+const ptr = new THREE.Vector2();
+
+function mine(e) {
+  if (busy) return;
+  const row = layers[current];
+  if (!row || !row.length) return;
+
+  // If the tap lands on a block in the current layer, mine that one; otherwise pick one at random.
+  ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(row, false)[0];
+  const idx = hit ? row.indexOf(hit.object) : Math.floor(Math.random() * row.length);
+  const block = row.splice(idx, 1)[0];
+
+  // Detach from cube so it can fly off in world space
+  block.getWorldPosition(block.position);
+  cube.remove(block);
+  block.material = block.material.clone();
+  block.material.transparent = true;
+  scene.add(block);
+  flying.push({ mesh: block, t: 0, vx: (Math.random() - .5) * 2, vz: (Math.random() - .5) * 2, spin: (Math.random() - .5) * 8 });
+
+  spawnChips(block.position, LAYERS[current].color);
+  mined++;
+  $('hint').style.opacity = 0;
+  if (navigator.vibrate) navigator.vibrate(8);
+
+  // Squash the cube a bit for feedback
+  cube.scale.setScalar(0.97);
+
+  if (!row.length) {
+    if (current < SIZE - 1) {
+      current++;
+      targetViewY = topY(current);
+      toast(`${LAYERS[current].name} reached!`);
+      if (navigator.vibrate) navigator.vibrate([15, 40, 15]);
+    } else {
+      toast('Cube cleared! ⛏️');
+      busy = true;
+      setTimeout(() => { buildCube(); busy = false; }, 1300);
+    }
+  }
+  updateHud();
+}
+
+const chipGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+function spawnChips(pos, color) {
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.8, transparent: true });
+  for (let i = 0; i < 6; i++) {
+    const c = new THREE.Mesh(chipGeo, mat.clone());
+    c.position.copy(pos);
+    scene.add(c);
+    flying.push({
+      mesh: c, t: 0, chip: true,
+      vx: (Math.random() - .5) * 5, vy: 3 + Math.random() * 3, vz: (Math.random() - .5) * 5,
+      spin: (Math.random() - .5) * 12,
+    });
+  }
+}
+
+renderer.domElement.addEventListener('pointerdown', mine);
+
+// ---------- Loop ----------
+function resize() {
+  camera.aspect = innerWidth / innerHeight;
+  // Pull the camera back on narrow (portrait) screens so the cube fits
+  const dist = camera.aspect < 1 ? 15 / Math.max(camera.aspect, 0.45) * 0.88 : 15;
+  camera.userData.dist = dist;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+addEventListener('resize', resize);
+resize();
+
+const clock = new THREE.Clock();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  // Slow idle rotation
+  cube.rotation.y += dt * 0.25;
+  cube.scale.lerp(new THREE.Vector3(1, 1, 1), 1 - Math.pow(0.0001, dt));
+
+  // Camera follows the top of the remaining cube
+  viewY += (targetViewY - viewY) * (1 - Math.pow(0.02, dt));
+  const d = camera.userData.dist;
+  camera.position.set(d * 0.62, viewY + d * 0.62, d * 0.62);
+  camera.lookAt(0, viewY - 1.2, 0);
+
+  // Animate mined pieces
+  for (let i = flying.length - 1; i >= 0; i--) {
+    const f = flying[i];
+    f.t += dt;
+    const m = f.mesh;
+    if (f.chip) {
+      f.vy -= 14 * dt;
+      m.position.x += f.vx * dt;
+      m.position.y += f.vy * dt;
+      m.position.z += f.vz * dt;
+      m.material.opacity = Math.max(0, 1 - f.t / 0.7);
+    } else {
+      m.position.x += f.vx * dt;
+      m.position.y += 4 * dt;
+      m.position.z += f.vz * dt;
+      m.scale.setScalar(Math.max(0.01, 1 - f.t * 2.2));
+      m.material.opacity = Math.max(0, 1 - f.t * 2.2);
+    }
+    m.rotation.x += f.spin * dt;
+    m.rotation.y += f.spin * dt;
+    if (f.t > (f.chip ? 0.7 : 0.45)) {
+      scene.remove(m);
+      m.material.dispose();
+      flying.splice(i, 1);
+    }
+  }
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+buildCube();
+viewY = targetViewY;
+frame();
+</script>
+</body>
+</html>
