@@ -5,6 +5,7 @@ import dev.gens.core.GameConfig;
 import dev.gens.core.Money;
 import dev.gens.core.Tier;
 import java.util.List;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.NamespacedKey;
@@ -18,11 +19,15 @@ final class GeneratorItems {
     private final GensPlugin plugin;
     final NamespacedKey tierKey;
     final NamespacedKey levelKey;
+    final NamespacedKey ownerKey;
+    final NamespacedKey epochKey;
 
     GeneratorItems(GensPlugin plugin) {
         this.plugin = plugin;
         this.tierKey = new NamespacedKey(plugin, "tier");
         this.levelKey = new NamespacedKey(plugin, "level");
+        this.ownerKey = new NamespacedKey(plugin, "owner");
+        this.epochKey = new NamespacedKey(plugin, "epoch");
     }
 
     Component displayName(int tierId, int level) {
@@ -51,7 +56,8 @@ final class GeneratorItems {
         return Messages.mm(mm).decoration(TextDecoration.ITALIC, false);
     }
 
-    ItemStack create(int tierId, int level) {
+    /** Creates a generator item stamped with its owner and the owner's prestige epoch (prestigeCount). */
+    ItemStack create(int tierId, int level, UUID owner, int epoch) {
         TierStyle s = plugin.style(tierId);
         ItemStack item = new ItemStack(s.block());
         ItemMeta meta = item.getItemMeta();
@@ -60,6 +66,8 @@ final class GeneratorItems {
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         pdc.set(tierKey, PersistentDataType.INTEGER, tierId);
         pdc.set(levelKey, PersistentDataType.INTEGER, level);
+        pdc.set(ownerKey, PersistentDataType.STRING, owner.toString());
+        pdc.set(epochKey, PersistentDataType.INTEGER, epoch);
         item.setItemMeta(meta);
         return item;
     }
@@ -79,5 +87,43 @@ final class GeneratorItems {
         }
         Integer v = item.getItemMeta().getPersistentDataContainer().get(levelKey, PersistentDataType.INTEGER);
         return v == null ? 0 : v;
+    }
+
+    /** Owner stamped on the item, or null if missing or malformed (such items are treated as foreign). */
+    UUID ownerOf(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) {
+            return null;
+        }
+        String v = item.getItemMeta().getPersistentDataContainer().get(ownerKey, PersistentDataType.STRING);
+        if (v == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(v);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Prestige epoch stamped on the item, or -1 if missing. */
+    int epochOf(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) {
+            return -1;
+        }
+        Integer v = item.getItemMeta().getPersistentDataContainer().get(epochKey, PersistentDataType.INTEGER);
+        return v == null ? -1 : v;
+    }
+
+    /** Removes every generator item issued before the player's current prestige epoch (inventory + ender chest). */
+    void purgeStale(org.bukkit.entity.Player player, int currentEpoch) {
+        for (org.bukkit.inventory.Inventory inv : new org.bukkit.inventory.Inventory[] {
+                player.getInventory(), player.getEnderChest()}) {
+            for (int i = 0; i < inv.getSize(); i++) {
+                ItemStack it = inv.getItem(i);
+                if (tierOf(it) >= 1 && (!player.getUniqueId().equals(ownerOf(it)) || epochOf(it) != currentEpoch)) {
+                    inv.setItem(i, null);
+                }
+            }
+        }
     }
 }

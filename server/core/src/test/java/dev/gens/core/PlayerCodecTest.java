@@ -19,6 +19,7 @@ class PlayerCodecTest {
     void fortyGens() throws Exception {
         PlayerState p = PlayerState.create(UUID.randomUUID(), "Big");
         p.setBalance(123_456_789L);
+        p.setPrestigeCount(13); // cap 40
         for (int i = 0; i < 40; i++) {
             p.gens().add(new Generator(new BlockPos("world_nether", i, -64 + i, -i * 3), 1 + i % 6, i % 31,
                     i * 1.0 / 7.0 + 0.123456789));
@@ -70,12 +71,66 @@ class PlayerCodecTest {
 
     @Test
     void missingKeysDefault() throws Exception {
-        PlayerState p = PlayerCodec.decode("version=1\nname=Bob\n");
+        String id = "uuid=00000000-0000-0000-0000-000000000042\n";
+        PlayerState p = PlayerCodec.decode("version=1\n" + id + "name=Bob\n");
         assertEquals("Bob", p.name());
         assertEquals(100, p.balance());
         assertEquals(0, p.prestigePoints());
         assertTrue(p.gens().isEmpty());
-        PlayerState empty = PlayerCodec.decode("");
-        assertEquals(100, empty.balance());
+        assertEquals(100, PlayerCodec.decode(id).balance());
+    }
+
+    private static final String ID = "uuid=00000000-0000-0000-0000-000000000042\n";
+
+    @Test
+    void missingUuidIsCorrupt() {
+        assertThrows(CodecException.class, () -> PlayerCodec.decode(""));
+        assertThrows(CodecException.class, () -> PlayerCodec.decode("version=1\nname=Bob\nbalance=5\n"));
+    }
+
+    @Test
+    void uuidMustMatchFileName() throws Exception {
+        PlayerState p = PlayerState.create(UUID.randomUUID(), "A");
+        String txt = PlayerCodec.encode(p);
+        assertEquals(p, PlayerCodec.decode(txt, GameConfig.defaults(), p.uuid()));
+        assertThrows(CodecException.class, () -> PlayerCodec.decode(txt, GameConfig.defaults(), UUID.randomUUID()));
+    }
+
+    @Test
+    void negativeScalarsRejected() {
+        for (String k : new String[] {"balance", "runEarned", "lifetimeEarned", "prestigePoints", "prestigeCount"}) {
+            assertThrows(CodecException.class, () -> PlayerCodec.decode(ID + k + "=-1\n"), k);
+        }
+    }
+
+    @Test
+    void hostileGeneratorsAreRepaired() throws Exception {
+        String txt = ID
+                + "gen=w,0,0,0,99,0,1.0\n"          // unknown tier: dropped
+                + "gen=w,1,0,0,1,500,1.0\n"         // level clamped to 30
+                + "gen=w,2,0,0,1,0,NaN\n"           // NaN buffer -> 0
+                + "gen=w,3,0,0,1,0,-5.0\n"          // negative buffer -> 0
+                + "gen=w,4,0,0,1,0,999999999.0\n"   // buffer clamped to cap
+                + "gen=w,4,0,0,2,0,1.0\n"           // duplicate position: dropped
+                + "gen=w,5,0,0,0,0,1.0\n"           // tier 0: dropped
+                + "gen=w,6,0,0,-3,0,1.0\n";         // negative tier: dropped
+        PlayerState p = PlayerCodec.decode(txt);
+        assertEquals(4, p.gens().size());
+        assertEquals(30, p.gens().get(0).level());
+        assertEquals(0.0, p.gens().get(1).buffer());
+        assertEquals(0.0, p.gens().get(2).buffer());
+        assertEquals(GameConfig.defaults().bufferCap(), p.gens().get(3).buffer());
+        for (Generator g : p.gens()) {
+            assertNotNull(GameConfig.defaults().tier(g.tier()));
+        }
+    }
+
+    @Test
+    void genCountAboveCapTruncated() throws Exception {
+        StringBuilder sb = new StringBuilder(ID);
+        for (int i = 0; i < 50; i++) {
+            sb.append("gen=w,").append(i).append(",0,0,1,0,0.0\n");
+        }
+        assertEquals(Formulas.genCap(0), PlayerCodec.decode(sb.toString()).gens().size());
     }
 }

@@ -20,14 +20,17 @@ final class ConfigLoader {
         List<Tier> tiers = new ArrayList<>();
         List<TierStyle> st = new ArrayList<>();
         for (Map<?, ?> m : tiersYaml.getMapList("tiers")) {
-            int id = ((Number) m.get("id")).intValue();
+            int id = num(m, "id").intValue();
+            if (m.get("name") == null) {
+                throw new IllegalArgumentException("tiers.yml: tier " + id + " has no name");
+            }
             String name = String.valueOf(m.get("name"));
             Material mat = Material.matchMaterial(String.valueOf(m.get("block")));
             if (mat == null) {
                 throw new IllegalArgumentException("tiers.yml: unknown block " + m.get("block"));
             }
             String color = m.get("color") == null ? "#ffffff" : String.valueOf(m.get("color"));
-            tiers.add(new Tier(id, name, ((Number) m.get("price")).longValue(), ((Number) m.get("sell")).longValue()));
+            tiers.add(new Tier(id, name, num(m, "price").longValue(), num(m, "sell").longValue()));
             st.add(new TierStyle(id, name, mat, color));
         }
         for (int i = 0; i < tiers.size(); i++) {
@@ -58,5 +61,14 @@ final class ConfigLoader {
                 g.getLong("start-balance", d.startBalance()),
                 g.getLong("max-offline-seconds", d.maxOfflineSeconds()));
         this.styles = List.copyOf(st);
+        this.game.validate(); // tier prices/sell > 0 and increasing, constants sane; throws IllegalArgumentException
+    }
+
+    private static Number num(Map<?, ?> m, String key) {
+        Object v = m.get(key);
+        if (!(v instanceof Number n)) {
+            throw new IllegalArgumentException("tiers.yml: '" + key + "' missing or not a number in " + m);
+        }
+        return n;
     }
 }

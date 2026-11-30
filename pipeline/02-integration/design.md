@@ -35,21 +35,24 @@ Every gen produces 1 item/second at level 0. Item sell value is what separates t
 | Tier | Name | Block | Price | Sell/item | Payback at L0 |
 |---|---|---|---|---|---|
 | 1 | Coal | COAL_BLOCK | 100 | 1 | 100 s |
-| 2 | Copper | COPPER_BLOCK | 1,200 | 8 | 150 s |
-| 3 | Iron | IRON_BLOCK | 15,000 | 60 | 250 s |
-| 4 | Gold | GOLD_BLOCK | 200,000 | 450 | 444 s |
-| 5 | Diamond | DIAMOND_BLOCK | 3,000,000 | 3,400 | 882 s |
-| 6 | Netherite | NETHERITE_BLOCK | 50,000,000 | 25,000 | 2,000 s |
+| 2 | Copper | COPPER_BLOCK | 1,200 | 6 | 200 s |
+| 3 | Iron | IRON_BLOCK | 15,000 | 30 | 500 s |
+| 4 | Gold | GOLD_BLOCK | 200,000 | 150 | 1,333 s |
+| 5 | Diamond | DIAMOND_BLOCK | 3,000,000 | 900 | 3,333 s |
+| 6 | Netherite | NETHERITE_BLOCK | 50,000,000 | 5,000 | 10,000 s |
+
+(sell values of tiers 2-6, payback column: changed in fix 1)
 
 ### Formulas (all in core, `Formulas` class, pure static)
 - Items per second of a gen: `1.0 * (1 + 0.25 * level)`.
 - Upgrade cost from level L to L+1: `ceil(price * 0.5 * 1.15^L)`, L in 0..29, max level 30.
 - Buffer cap per gen: 3,600 items (1 h of level 0). Production stops at cap (fractional items allowed in buffer, `double`).
 - Sell of one gen: `floor(floor(buffer) * sellValue * prestigeMultiplier)` summed over gens, then truncated to `long` once per sell. Buffer keeps the fractional remainder.
-- Prestige multiplier: `1 + 0.25 * prestigePoints`.
-- Prestige requirement: `runEarned >= 1,000,000` (money earned by selling since last prestige, not balance).
-- Prestige gain (points): `floor(sqrt(runEarned / 1,000,000))`. 1M -> 1, 4M -> 2, 100M -> 10.
-- Gen cap: `min(40, 10 + 2 * prestigeCount)`.
+- Prestige multiplier: `1 + 0.5 * prestigePoints` (changed in fix 1, was 0.25).
+- Prestige requirement: `runEarned >= 2,000,000` (changed in fix 1, was 1,000,000) (money earned by selling since last prestige, not balance).
+- Prestige gain (points): `floor(sqrt(runEarned / 2,000,000))`. 2M -> 1, 8M -> 2, 200M -> 10 (changed in fix 1).
+- Gen cap: `min(40, 14 + 2 * prestigeCount)` (changed in fix 1, base was 10; 40 reached at prestigeCount 13).
+- Generator items carry owner UUID + prestige epoch (prestigeCount) in PDC; placement requires owner == player and epoch == current prestigeCount (added in fix 1).
 - Prestige resets: balance (to 100), all generators, runEarned. Keeps: prestigePoints, prestigeCount, lifetimeEarned, cosmetics, name.
 - Offline catch-up on join: `elapsed = min(now - lastSeen, 8 h)`; run production for that many seconds; the buffer cap bounds the result. Negative elapsed (clock skew) = 0.
 - Money is `long`; saturating add at `Long.MAX_VALUE / 2`.
@@ -162,15 +165,15 @@ Build and structure
 3. [BUILD] `server/plugin` contains `plugin.yml` (api-version 1.21), main class, listeners, commands, GUIs, repository; all game math calls into `dev.gens.core` (no duplicated formulas: grep for `1.15` and `0.25` in plugin sources finds nothing).
 
 Config and tiers
-4. [CORE] `GameConfig.defaults()` has exactly 6 tiers with prices 100; 1,200; 15,000; 200,000; 3,000,000; 50,000,000 and sell values 1; 8; 60; 450; 3,400; 25,000, strictly increasing.
+4. [CORE] `GameConfig.defaults()` has exactly 6 tiers with prices 100; 1,200; 15,000; 200,000; 3,000,000; 50,000,000 and sell values 1; 6; 30; 150; 900; 5,000 (tiers 2-6 changed in fix 1), strictly increasing.
 5. [CORE] A new `PlayerState` has balance 100, 0 gens, 0 prestige, runEarned 0.
 
 Formulas
 6. [CORE] `itemsPerSecond(level)` = 1.0 at L0, 1.25 at L1, 8.5 at L30.
 7. [CORE] `upgradeCost(tier1, 0) == 50`; `upgradeCost(tier1, 10) == 203`; cost strictly increasing in level for every tier; `upgradeCost` at level 30 throws or returns `MAX` result (no cost beyond max level).
-8. [CORE] `prestigeGain(999_999) == 0`; `prestigeGain(1_000_000) == 1`; `prestigeGain(4_000_000) == 2`; `prestigeGain(100_000_000) == 10`; never negative; monotonic non-decreasing.
-9. [CORE] `prestigeMultiplier(0) == 1.0`, `(2) == 1.5`, `(10) == 3.5`.
-10. [CORE] `genCap(0)==10`, `genCap(1)==12`, `genCap(15)==40`, `genCap(100)==40`.
+8. [CORE] `prestigeGain(1_999_999) == 0`; `prestigeGain(2_000_000) == 1`; `prestigeGain(8_000_000) == 2`; `prestigeGain(200_000_000) == 10` (changed in fix 1); never negative; monotonic non-decreasing.
+9. [CORE] `prestigeMultiplier(0) == 1.0`, `(2) == 2.0`, `(10) == 6.0` (changed in fix 1).
+10. [CORE] `genCap(0)==14`, `genCap(1)==16`, `genCap(13)==40`, `genCap(100)==40` (changed in fix 1).
 
 Placement, cap, upgrade
 11. [CORE] Placing a gen when `gens.size() == genCap` returns a failure result and leaves state unchanged; placing at an occupied `BlockPos` fails.
@@ -187,10 +190,10 @@ Production and selling
 20. [CORE] Offline catch-up: lastSeen 2 h ago -> production runs for 7,200 s then caps; lastSeen 30 days ago -> only 28,800 s applied (with 3,600 buffer cap results equal); lastSeen in the future -> 0 s applied; lastSeen updated to now.
 
 Prestige
-21. [CORE] `prestige` with runEarned < 1,000,000 fails with no state change; `previewPrestige` reports gain 0.
-22. [CORE] `prestige` with runEarned 4,000,000 gives +2 points, +1 prestigeCount, balance reset to 100, gens cleared, runEarned 0; lifetimeEarned, cosmetics and name unchanged.
-23. [CORE] After prestige, repeated prestige is blocked until a fresh 1,000,000 is earned.
-24. [CORE] Balance simulation: a deterministic greedy bot (buys the best affordable payback tier or upgrade, sells every 30 s, respects cap) reaches first prestige within 1 h to 6 h simulated time, and its second run (with the points from the first) finishes at least 25% faster than the first. If out of range, builder tunes constants in `GameConfig.defaults()` and records final values in its report.
+21. [CORE] `prestige` with runEarned < 2,000,000 fails with no state change; `previewPrestige` reports gain 0.
+22. [CORE] `prestige` with runEarned 8,000,000 gives +2 points, +1 prestigeCount, balance reset to 100, gens cleared, runEarned 0; lifetimeEarned, cosmetics and name unchanged.
+23. [CORE] After prestige, repeated prestige is blocked until a fresh 2,000,000 is earned.
+24. [CORE] Balance simulation (fix 1: tested with BOTH a naive never-replace bot and a replace-aware planner bot that replaces the weakest gen at the cap and saves for the best option, at sell intervals 30/60/300 s): a deterministic greedy bot (buys the best affordable payback tier or upgrade, sells every 30 s, respects cap) reaches first prestige within 1 h to 6 h simulated time, and its second run (with the points from the first) finishes at least 25% faster than the first. If out of range, builder tunes constants in `GameConfig.defaults()` and records final values in its report.
 
 Leaderboard
 25. [CORE] `topBalance(players, 10)` returns the 10 richest in descending order; fewer than 10 players returns all; ties broken by name case-insensitive then UUID; stable across repeated calls and input order shuffles.

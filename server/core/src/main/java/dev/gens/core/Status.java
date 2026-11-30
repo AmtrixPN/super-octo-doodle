@@ -11,5 +11,9 @@ public enum Status {
     NOT_FOUND,
     MAX_LEVEL,
     NOTHING_TO_SELL,
-    PRESTIGE_NOT_READY
+    PRESTIGE_NOT_READY,
+    /** Generator item belongs to another player. */
+    FOREIGN_ITEM,
+    /** Generator item was issued before the owner's latest prestige. */
+    STALE_ITEM
 }

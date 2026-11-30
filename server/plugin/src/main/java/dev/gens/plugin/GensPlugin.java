@@ -24,6 +24,7 @@ public final class GensPlugin extends JavaPlugin {
     private GuiManager gui;
     private BukkitTask productionTask;
     private BukkitTask autosaveTask;
+    private BukkitTask validationTask;
 
     @Override
     public void onEnable() {
@@ -66,6 +67,9 @@ public final class GensPlugin extends JavaPlugin {
         if (autosaveTask != null) {
             autosaveTask.cancel();
         }
+        if (validationTask != null) {
+            validationTask.cancel();
+        }
         if (repo != null) {
             long now = System.currentTimeMillis() / 1000L;
             for (Player p : Bukkit.getOnlinePlayers()) {
@@ -74,6 +78,7 @@ public final class GensPlugin extends JavaPlugin {
                     s.setLastSeenEpochSec(now);
                 }
             }
+            repo.shutdown(); // drain queued async writes first so the synchronous snapshot below is the newest
             repo.all().forEach(repo::saveNow); // synchronous: nothing may be lost on shutdown
         }
     }
@@ -89,18 +94,61 @@ public final class GensPlugin extends JavaPlugin {
         this.economy = new Economy(gameConfig);
         this.production = new Production(gameConfig);
         this.messages = new Messages(msgs);
+        if (repo != null) {
+            repo.dropUnknownTiers(); // a reload may have removed tiers that players still have placed
+        }
+    }
+
+    /**
+     * Drops recorded generators whose block is no longer the expected material. Only inspects loaded chunks
+     * (never force-loads), so it is cheap enough to run for online players every 30 s and on join.
+     * Returns the number dropped.
+     */
+    int validateGens(dev.gens.core.PlayerState s) {
+        int dropped = 0;
+        for (java.util.Iterator<dev.gens.core.Generator> it = s.gens().iterator(); it.hasNext(); ) {
+            dev.gens.core.Generator g = it.next();
+            dev.gens.core.BlockPos b = g.pos();
+            org.bukkit.World w = getServer().getWorld(b.world());
+            if (w == null || !w.isChunkLoaded(b.x() >> 4, b.z() >> 4)) {
+                continue; // cannot tell: keep, do not lose data
+            }
+            if (w.getBlockAt(b.x(), b.y(), b.z()).getType() != style(g.tier()).block()) {
+                it.remove();
+                repo.indexRemove(b);
+                dropped++;
+            }
+        }
+        return dropped;
     }
 
     private void scheduleTasks() {
         // One production tick per second on the main thread: arithmetic only, O(total gens).
+        // Elapsed wall time is used (not a fixed 1.0) so server lag does not slow production; one tick is capped
+        // at 10 s so a long freeze cannot be abused and a clock jump cannot mint items.
+        final long[] last = {System.nanoTime()};
         productionTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
+            long nowN = System.nanoTime();
+            double dt = Math.max(0.0, Math.min(10.0, (nowN - last[0]) / 1_000_000_000.0));
+            last[0] = nowN;
             for (Player p : Bukkit.getOnlinePlayers()) {
                 var s = repo.get(p.getUniqueId());
                 if (s != null) {
-                    production.tick(s, 1.0);
+                    production.tick(s, dt);
                 }
             }
         }, 20L, 20L);
+        validationTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                var s = repo.get(p.getUniqueId());
+                if (s != null) {
+                    int dropped = validateGens(s);
+                    if (dropped > 0) {
+                        messages.send(p, "gens-dropped", Messages.p("count", dropped));
+                    }
+                }
+            }
+        }, 600L, 600L);
         long period = Math.max(20L, getConfig().getLong("autosave-seconds", 300L) * 20L);
         autosaveTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
             long now = System.currentTimeMillis() / 1000L;

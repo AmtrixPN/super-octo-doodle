@@ -42,3 +42,8 @@ bad-tier: "<#ff5555>Unknown tier: <value>"
 gui-shop-title: "<gradient:#f7b733:#fc4a1a>Generators</gradient>"
 gui-upgrade-title: "<gradient:#f7b733:#fc4a1a>Generator</gradient>"
 gui-prestige-title: "<#d17bff>Prestige</#d17bff>"
+
+survival-only: "<#ff5555>Generators can only be placed in survival mode."
+item-foreign: "<#ff5555>This generator item belongs to another player."
+item-stale: "<#ff5555>This generator item is from before your last prestige and can no longer be placed."
+item-invalid: "<#ff5555>This generator item is invalid."

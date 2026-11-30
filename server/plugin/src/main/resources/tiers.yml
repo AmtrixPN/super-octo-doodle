@@ -2,8 +2,10 @@
 # block = Bukkit Material of the placed block, color = MiniMessage colour of the tier name.
 tiers:
   - { id: 1, name: Coal,      block: COAL_BLOCK,       color: "#555555", price: 100,       sell: 1 }
-  - { id: 2, name: Copper,    block: COPPER_BLOCK,     color: "#e07b39", price: 1200,      sell: 8 }
-  - { id: 3, name: Iron,      block: IRON_BLOCK,       color: "#d8d8d8", price: 15000,     sell: 60 }
-  - { id: 4, name: Gold,      block: GOLD_BLOCK,       color: "#ffd24a", price: 200000,    sell: 450 }
-  - { id: 5, name: Diamond,   block: DIAMOND_BLOCK,    color: "#4ae3ff", price: 3000000,   sell: 3400 }
-  - { id: 6, name: Netherite, block: NETHERITE_BLOCK,  color: "#6b4a5e", price: 50000000,  sell: 25000 }
+  - { id: 2, name: Copper,    block: COPPER_BLOCK,     color: "#e07b39", price: 1200,      sell: 6 }
+  - { id: 3, name: Iron,      block: IRON_BLOCK,       color: "#d8d8d8", price: 15000,     sell: 30 }
+  - { id: 4, name: Gold,      block: GOLD_BLOCK,       color: "#ffd24a", price: 200000,    sell: 150 }
+  - { id: 5, name: Diamond,   block: DIAMOND_BLOCK,    color: "#4ae3ff", price: 3000000,   sell: 900 }
+  - { id: 6, name: Netherite, block: NETHERITE_BLOCK,  color: "#6b4a5e", price: 50000000,  sell: 5000 }
+# Changed in fix 1: sell values for tiers 2-6 (balance). Must match GameConfig.defaults() for the simulated balance.
+# Validation on load: price/sell > 0 and strictly increasing per tier, otherwise the plugin refuses to start/reload.

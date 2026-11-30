@@ -139,7 +139,12 @@ final class GensCommand implements CommandExecutor, TabCompleter {
                     return;
                 }
                 level = Math.max(0, Math.min(plugin.gameConfig().maxLevel(), level));
-                target.getInventory().addItem(plugin.items().create(tier, level));
+                PlayerState ts = plugin.repo().get(target.getUniqueId());
+                if (ts == null) {
+                    m.send(sender, "unknown-player", Messages.p("name", args[1]));
+                    return;
+                }
+                target.getInventory().addItem(plugin.items().create(tier, level, ts.uuid(), ts.prestigeCount()));
                 m.send(sender, "admin-gave", Messages.c("name", plugin.items().displayName(tier, level)),
                         Messages.p("player", target.getName()));
             }

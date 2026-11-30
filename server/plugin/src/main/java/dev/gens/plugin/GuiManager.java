@@ -237,7 +237,7 @@ final class GuiManager implements Listener {
             Result r = plugin.economy().buy(s, tier);
             Component name = plugin.items().plainName(tier);
             if (r.ok()) {
-                var left = player.getInventory().addItem(plugin.items().create(tier, 0));
+                var left = player.getInventory().addItem(plugin.items().create(tier, 0, s.uuid(), s.prestigeCount()));
                 left.values().forEach(it -> player.getWorld().dropItemNaturally(player.getLocation(), it));
                 plugin.messages().send(player, "bought", Messages.c("name", name),
                         Messages.p("price", Money.full(t.price())));
@@ -287,7 +287,7 @@ final class GuiManager implements Listener {
             if (r.ok()) {
                 plugin.repo().indexRemove(h.pos);
                 removeBlock(h.pos);
-                var left = player.getInventory().addItem(plugin.items().create(r.generator().tier(), r.generator().level()));
+                var left = player.getInventory().addItem(plugin.items().create(r.generator().tier(), r.generator().level(), s.uuid(), s.prestigeCount()));
                 left.values().forEach(it -> player.getWorld().dropItemNaturally(player.getLocation(), it));
                 plugin.messages().send(player, "picked-up", Messages.c("name", name),
                         Messages.p("amount", Money.full(r.credited())));
@@ -314,8 +314,10 @@ final class GuiManager implements Listener {
         }
         List<BlockPos> blocks = new ArrayList<>();
         s.gens().forEach(g -> blocks.add(g.pos()));
+        plugin.economy().sell(s); // do not silently discard unsold buffers (counts towards this run)
         PrestigeResult r = plugin.economy().prestige(s);
         if (r.ok()) {
+            plugin.items().purgeStale(player, s.prestigeCount());
             blocks.forEach(b -> {
                 plugin.repo().indexRemove(b);
                 removeBlock(b);

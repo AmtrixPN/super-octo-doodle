@@ -10,7 +10,7 @@ class FormulasTest {
     @Test
     void defaultTiersMatchDesign() {
         long[] prices = {100, 1_200, 15_000, 200_000, 3_000_000, 50_000_000};
-        long[] sells = {1, 8, 60, 450, 3_400, 25_000};
+        long[] sells = {1, 6, 30, 150, 900, 5_000};
         assertEquals(6, c.tiers().size());
         for (int i = 0; i < 6; i++) {
             assertEquals(prices[i], c.tiers().get(i).price());
@@ -59,10 +59,10 @@ class FormulasTest {
 
     @Test
     void prestigeGainValues() {
-        assertEquals(0, Formulas.prestigeGain(999_999));
-        assertEquals(1, Formulas.prestigeGain(1_000_000));
-        assertEquals(2, Formulas.prestigeGain(4_000_000));
-        assertEquals(10, Formulas.prestigeGain(100_000_000));
+        assertEquals(0, Formulas.prestigeGain(1_999_999));
+        assertEquals(1, Formulas.prestigeGain(2_000_000));
+        assertEquals(2, Formulas.prestigeGain(8_000_000));
+        assertEquals(10, Formulas.prestigeGain(200_000_000));
         assertEquals(0, Formulas.prestigeGain(0));
         assertEquals(0, Formulas.prestigeGain(-5));
     }
@@ -70,7 +70,7 @@ class FormulasTest {
     @Test
     void prestigeGainMonotonicNonNegative() {
         int prev = 0;
-        for (long r = 0; r < 200_000_000L; r += 123_457) {
+        for (long r = 0; r < 400_000_000L; r += 123_457) {
             int g = Formulas.prestigeGain(r);
             assertTrue(g >= 0);
             assertTrue(g >= prev);
@@ -81,15 +81,16 @@ class FormulasTest {
     @Test
     void prestigeMultiplier() {
         assertEquals(1.0, Formulas.prestigeMultiplier(0), 1e-12);
-        assertEquals(1.5, Formulas.prestigeMultiplier(2), 1e-12);
-        assertEquals(3.5, Formulas.prestigeMultiplier(10), 1e-12);
+        assertEquals(2.0, Formulas.prestigeMultiplier(2), 1e-12);
+        assertEquals(6.0, Formulas.prestigeMultiplier(10), 1e-12);
     }
 
     @Test
     void genCap() {
-        assertEquals(10, Formulas.genCap(0));
-        assertEquals(12, Formulas.genCap(1));
-        assertEquals(40, Formulas.genCap(15));
+        assertEquals(14, Formulas.genCap(0));
+        assertEquals(16, Formulas.genCap(1));
+        assertEquals(40, Formulas.genCap(13));
+        assertEquals(38, Formulas.genCap(12));
         assertEquals(40, Formulas.genCap(100));
     }
 
@@ -112,5 +113,57 @@ class FormulasTest {
         assertEquals("2.1T", Money.shortForm(2_100_000_000_000L));
         assertEquals("999.9K", Money.shortForm(999_999));
         assertEquals("12,450", Money.full(12_450));
+    }
+
+    private static GameConfig withTiers(java.util.List<Tier> t) {
+        GameConfig d = GameConfig.defaults();
+        return new GameConfig(t, d.upgradeGrowth(), d.upgradeBaseFactor(), d.maxLevel(), d.baseItemsPerSecond(),
+                d.outputPerLevel(), d.bufferCap(), d.prestigeStep(), d.minPrestigeEarned(), d.baseGenCap(),
+                d.genCapPerPrestige(), d.maxGenCap(), d.startBalance(), d.maxOfflineSeconds());
+    }
+
+    @Test
+    void defaultsValidate() {
+        assertDoesNotThrow(() -> GameConfig.defaults().validate());
+    }
+
+    @Test
+    void configValidationRejectsBadTiers() {
+        java.util.List<Tier> ok = GameConfig.defaults().tiers();
+        assertThrows(IllegalArgumentException.class, () -> withTiers(java.util.List.of()).validate());
+        // price <= 0
+        assertThrows(IllegalArgumentException.class,
+                () -> withTiers(java.util.List.of(new Tier(1, "A", 0, 1))).validate());
+        assertThrows(IllegalArgumentException.class,
+                () -> withTiers(java.util.List.of(new Tier(1, "A", -5, 1))).validate());
+        // sell <= 0 (buy-then-sell money printing otherwise)
+        assertThrows(IllegalArgumentException.class,
+                () -> withTiers(java.util.List.of(new Tier(1, "A", 10, 0))).validate());
+        // not increasing
+        assertThrows(IllegalArgumentException.class, () -> withTiers(java.util.List.of(
+                new Tier(1, "A", 100, 5), new Tier(2, "B", 50, 9))).validate());
+        assertThrows(IllegalArgumentException.class, () -> withTiers(java.util.List.of(
+                new Tier(1, "A", 100, 5), new Tier(2, "B", 500, 5))).validate());
+        // bad ids
+        assertThrows(IllegalArgumentException.class, () -> withTiers(java.util.List.of(
+                new Tier(2, "A", 100, 5))).validate());
+        assertEquals(6, ok.size());
+    }
+
+    @Test
+    void configValidationRejectsBadConstants() {
+        GameConfig d = GameConfig.defaults();
+        GameConfig zeroStep = new GameConfig(d.tiers(), d.upgradeGrowth(), d.upgradeBaseFactor(), d.maxLevel(),
+                d.baseItemsPerSecond(), d.outputPerLevel(), d.bufferCap(), 0.0, d.minPrestigeEarned(),
+                d.baseGenCap(), d.genCapPerPrestige(), d.maxGenCap(), d.startBalance(), d.maxOfflineSeconds());
+        assertThrows(IllegalArgumentException.class, zeroStep::validate);
+        GameConfig nanBuf = new GameConfig(d.tiers(), d.upgradeGrowth(), d.upgradeBaseFactor(), d.maxLevel(),
+                d.baseItemsPerSecond(), d.outputPerLevel(), Double.NaN, d.prestigeStep(), d.minPrestigeEarned(),
+                d.baseGenCap(), d.genCapPerPrestige(), d.maxGenCap(), d.startBalance(), d.maxOfflineSeconds());
+        assertThrows(IllegalArgumentException.class, nanBuf::validate);
+        GameConfig zeroMin = new GameConfig(d.tiers(), d.upgradeGrowth(), d.upgradeBaseFactor(), d.maxLevel(),
+                d.baseItemsPerSecond(), d.outputPerLevel(), d.bufferCap(), d.prestigeStep(), 0L,
+                d.baseGenCap(), d.genCapPerPrestige(), d.maxGenCap(), d.startBalance(), d.maxOfflineSeconds());
+        assertThrows(IllegalArgumentException.class, zeroMin::validate);
     }
 }

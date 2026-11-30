@@ -27,6 +27,56 @@ public final class Economy {
         return new Result(Status.OK, t.price());
     }
 
+    /**
+     * Checks the stamp carried by a generator item: the item must have been issued to this player (owner) and
+     * during their current prestige epoch (prestigeCount). Items from before a prestige are worthless.
+     * A null owner (unstamped item) is rejected as foreign.
+     */
+    public Status checkItemStamp(PlayerState p, java.util.UUID itemOwner, int itemEpoch) {
+        if (itemOwner == null || !itemOwner.equals(p.uuid())) {
+            return Status.FOREIGN_ITEM;
+        }
+        if (itemEpoch != p.prestigeCount()) {
+            return Status.STALE_ITEM;
+        }
+        return Status.OK;
+    }
+
+    /**
+     * Non-mutating pre-check for a stamped placement (used at event priority HIGH so the plugin can cancel
+     * before other plugins have the final say; the real {@link #place} runs at MONITOR once not cancelled).
+     */
+    public Status canPlace(PlayerState p, int tierId, int level, BlockPos pos, java.util.UUID itemOwner, int itemEpoch) {
+        Status st = checkItemStamp(p, itemOwner, itemEpoch);
+        if (st != Status.OK) {
+            return st;
+        }
+        if (config.tier(tierId) == null) {
+            return Status.INVALID_TIER;
+        }
+        if (level < 0 || level > config.maxLevel()) {
+            return Status.INVALID_LEVEL;
+        }
+        if (p.gens().size() >= Formulas.genCap(config, p.prestigeCount())) {
+            return Status.CAP_REACHED;
+        }
+        if (find(p, pos) != null) {
+            return Status.OCCUPIED;
+        }
+        return Status.OK;
+    }
+
+    /** Stamp-checked placement: rejects items of another player or of an earlier prestige epoch. */
+    public Result place(PlayerState p, int tierId, int level, BlockPos pos, java.util.UUID itemOwner, int itemEpoch) {
+        Status st = canPlace(p, tierId, level, pos, itemOwner, itemEpoch);
+        if (st != Status.OK) {
+            return new Result(st, 0);
+        }
+        p.gens().add(new Generator(pos, tierId, level, 0.0));
+        return new Result(Status.OK, 0);
+    }
+
+    /** Unstamped placement (admin/simulation use). Plugin item placement must use the stamped overload. */
     public Result place(PlayerState p, int tierId, int level, BlockPos pos) {
         if (config.tier(tierId) == null) {
             return new Result(Status.INVALID_TIER, 0);
