@@ -1,0 +1,11 @@
+table,item,value,unit,basis
+feature_mentions,Prestige/reset for permanent multiplier,4,sources_of_4_gens_listings,count of search-result summaries (minerank/minehut/sportskeeda/minecraft-mp) naming it - estimate
+feature_mentions,Leaderboards/baltop,4,sources_of_4,estimate
+feature_mentions,Player economy/shop,3,sources_of_4,estimate
+feature_mentions,Quests/custom enchants/events,3,sources_of_4,estimate
+feature_mentions,PvP risk-reward zone (2x loot),1,sources_of_4,estimate
+feature_mentions,Automated farming,1,sources_of_4,estimate
+directory,minecraftservers.org gens category size,130,servers,search snippet; most show 0-8 players online
+directory,minecraftservers.org best listed online (Stardew Gens),8,players,snapshot of unknown date
+directory,minecraftiplist Gens top (ElytroGens.minehut.gg),3088,listed_players,likely stale/quirk (exceeds max 1214)
+directory,PurpleCraft self-claimed prestiges,600,prestiges,self-description
