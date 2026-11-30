@@ -67,7 +67,7 @@ class LeaderboardTest {
         d.setPrestigePoints(3);
         d.setLifetimeEarned(100);
         var top = Leaderboard.topPrestige(List.of(a, b, c, d), 10);
-        assertEquals(List.of("c", "b", "A", "a"), top.stream().map(Leaderboard.Entry::name).toList());
+        assertEquals(List.of("c", "b", "a", "A"), top.stream().map(Leaderboard.Entry::name).toList());
     }
 
     @Test

@@ -53,37 +53,21 @@ final class GreedyBot {
             Runnable bestAction = null;
             long bestCost = 0;
 
-            // Candidate: buy a new tier (or replace the weakest gen when at cap)
-            Generator weakest = null;
-            for (Generator g : p.gens()) {
-                if (weakest == null || income(g.tier(), g.level()) < income(weakest.tier(), weakest.level())) {
-                    weakest = g;
-                }
-            }
+            // Candidate: buy a new tier (only below the cap)
             for (Tier t : cfg.tiers()) {
                 double gain = income(t.id(), 0);
-                final Generator toReplace;
                 if (p.gens().size() >= cap) {
-                    if (weakest == null) {
-                        continue;
-                    }
-                    gain -= income(weakest.tier(), weakest.level());
-                    toReplace = weakest;
-                } else {
-                    toReplace = null;
+                    continue; // respects the cap: never replaces
                 }
                 if (gain <= 0) {
                     continue;
                 }
                 double pb = t.price() / gain;
-                if (pb < bestPb) {
+                if (t.price() <= p.balance() && pb < bestPb) {
                     bestPb = pb;
                     bestCost = t.price();
                     final int tid = t.id();
                     bestAction = () -> {
-                        if (toReplace != null) {
-                            eco.remove(p, toReplace.pos());
-                        }
                         eco.buy(p, tid);
                         eco.place(p, tid, 0, nextPos());
                     };
@@ -97,15 +81,15 @@ final class GreedyBot {
                 long cost = Formulas.upgradeCost(cfg, cfg.tier(g.tier()), g.level());
                 double gain = income(g.tier(), g.level() + 1) - income(g.tier(), g.level());
                 double pb = cost / gain;
-                if (pb < bestPb) {
+                if (cost <= p.balance() && pb < bestPb) {
                     bestPb = pb;
                     bestCost = cost;
                     final BlockPos pos = g.pos();
                     bestAction = () -> eco.upgrade(p, pos);
                 }
             }
-            if (bestAction == null || p.balance() < bestCost) {
-                return; // save up for the best option
+            if (bestAction == null) {
+                return; // nothing affordable
             }
             bestAction.run();
         }

@@ -1,0 +1,34 @@
+name: Gens
+version: '${project.version}'
+main: dev.gens.plugin.GensPlugin
+api-version: '1.21'
+description: Generators / prestige server. Cosmetics-only monetisation (Mojang EULA).
+authors: [gens]
+commands:
+  gens:
+    description: Open the generator shop, or admin subcommands (give, reload, setbal)
+    usage: /gens [give <player> <tier> [level] | reload | setbal <player> <amount>]
+    permission: gens.use
+  sell:
+    description: Sell all generator buffers
+    usage: /sell
+    permission: gens.use
+  prestige:
+    description: Prestige (reset for a permanent multiplier)
+    usage: /prestige
+    permission: gens.use
+  baltop:
+    description: Richest players
+    usage: /baltop
+    permission: gens.use
+  prestigetop:
+    description: Highest prestige players
+    usage: /prestigetop
+    permission: gens.use
+permissions:
+  gens.use:
+    description: Play the game
+    default: true
+  gens.admin:
+    description: Admin commands
+    default: op
